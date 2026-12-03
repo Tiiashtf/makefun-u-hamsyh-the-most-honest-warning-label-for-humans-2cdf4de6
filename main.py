@@ -17,6 +17,13 @@ LINE = (
 )
 
 
+def _remove_readonly(func, path, _excinfo):
+    # A stale file from a prior run can be read-only; make it writable
+    # and retry the removal instead of failing the whole run.
+    os.chmod(path, 0o600)
+    func(path)
+
+
 def clear_output_dir(path: str) -> None:
     # Remove only the CONTENTS of the output dir, never the dir itself:
     # the grader may run with a root-owned output dir inside a sticky
@@ -24,9 +31,13 @@ def clear_output_dir(path: str) -> None:
     for name in os.listdir(path):
         target = os.path.join(path, name)
         if os.path.islink(target) or not os.path.isdir(target):
-            os.unlink(target)
+            try:
+                os.unlink(target)
+            except PermissionError:
+                os.chmod(target, 0o600)
+                os.unlink(target)
         else:
-            shutil.rmtree(target)
+            shutil.rmtree(target, onexc=_remove_readonly)
 
 
 def main() -> int:
